@@ -1,0 +1,10 @@
+.dongle-settings-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  order: 80;
+}
+.dongle-settings-menu-item > span:first-child {
+  width: 1.1em;
+  text-align: center;
+}

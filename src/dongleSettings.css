@@ -1,0 +1,109 @@
+.dongle-settings { display: grid; gap: 12px; }
+
+.dongle-overview {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+}
+.dongle-overview.compact h3 { margin: 2px 0 3px; font-size: 20px; }
+.dongle-overview.compact p { margin: 0; color: #94a3b8; font-size: 12px; }
+
+.dongle-slot-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dongle-slot-list-head,
+.dongle-slot-row {
+  display: grid;
+  grid-template-columns: minmax(110px, .8fr) minmax(180px, 1.2fr) minmax(130px, .9fr) minmax(200px, 1.1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.dongle-slot-list-head {
+  padding: 9px 14px;
+  border-bottom: 1px solid #263244;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.dongle-slot-row {
+  min-height: 56px;
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, .10);
+  transition: background .12s ease, box-shadow .12s ease;
+}
+.dongle-slot-row:last-child { border-bottom: 0; }
+.dongle-slot-row.active {
+  background: rgba(37, 99, 235, .10);
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+.dongle-slot-id,
+.dongle-slot-name,
+.dongle-slot-connection,
+.dongle-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.dongle-slot-id strong { font-size: 18px; }
+.dongle-slot-keyboard-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dongle-slot-actions { justify-content: flex-end; flex-wrap: nowrap; }
+
+.dongle-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dongle-badge.active { color: #bfdbfe; background: #1e3a8a; }
+.dongle-badge.registered { color: #bbf7d0; background: #14532d; }
+.dongle-badge.empty-slot { color: #cbd5e1; background: #334155; }
+.dongle-badge.connected { color: #bbf7d0; background: #166534; }
+.dongle-badge.disconnected { color: #cbd5e1; background: #374151; }
+.dongle-empty-connection { color: #64748b; font-size: 12px; }
+
+.dongle-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 0;
+}
+.dongle-footer-note { color: #64748b; font-size: 11px; }
+.dongle-pairing-open { color: #93c5fd; font-size: 11px; font-weight: 700; }
+
+@media (max-width: 880px) {
+  .dongle-slot-list-head { display: none; }
+  .dongle-slot-row {
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+  }
+  .dongle-slot-name,
+  .dongle-slot-connection { grid-column: 1; }
+  .dongle-slot-actions { grid-column: 2; grid-row: 1 / span 3; flex-direction: column; align-items: stretch; }
+}
+
+@media (max-width: 620px) {
+  .dongle-overview { align-items: stretch; flex-direction: column; }
+  .dongle-slot-row { grid-template-columns: 1fr; }
+  .dongle-slot-actions { grid-column: 1; grid-row: auto; flex-direction: row; justify-content: flex-start; flex-wrap: wrap; }
+  .dongle-footer-actions { align-items: flex-start; flex-direction: column; }
+}

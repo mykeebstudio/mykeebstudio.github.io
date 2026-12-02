@@ -4,6 +4,7 @@ import App from './App';
 import DebugConsole from './DebugConsole';
 import KeyTesterPortal from './KeyTesterPortal';
 import BLEManagementPortal from './BLEManagementPortal';
+import DongleSettingsPortal from './DongleSettingsPortal';
 import BatteryHistoryPortal from './BatteryHistoryPortal';
 import SensorBindingsPortal from './SensorBindingsPanel';
 import HeaderIdentity from './HeaderIdentity';
@@ -66,6 +67,7 @@ function Root() {
         <DebugConsole />
         <KeyTesterPortal />
         <BLEManagementPortal />
+        <DongleSettingsPortal />
         <BatteryHistoryPortal />
       </>
     );
