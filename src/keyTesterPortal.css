@@ -17,14 +17,20 @@
   display: flex;
   flex-direction: column;
 }
+/* Built-in nav order in App.tsx: Runtime Combo, Keymap, Keymap Backup,
+   Lighting, Custom Settings, Trackball, Battery History, BLE Management
+   (placeholder), PMW3610, PAW3222. Keep these indices in sync with App.tsx;
+   a stale mapping once hid the Trackball item (nth-child(6)) entirely. */
 .tool-nav > .nav-item:nth-child(1) { order: 40; } /* Runtime Combo */
-.tool-nav > .nav-item:nth-child(2) { order: 10; } /* Layer Viewer */
+.tool-nav > .nav-item:nth-child(2) { order: 10; } /* Keymap */
 .tool-nav > .nav-item:nth-child(3) { order: 60; } /* Keymap Backup */
-.tool-nav > .nav-item:nth-child(4) { order: 50; } /* Custom Settings */
-.tool-nav > .nav-item:nth-child(5) { order: 30; } /* Trackball */
-.tool-nav > .nav-item:nth-child(6) { order: 100; margin-top: 14px; padding-top: 14px; border-top: 1px solid #263244; } /* BLE */
-.tool-nav > .nav-item:nth-child(7) { order: 110; } /* PMW3610 */
-.tool-nav > .nav-item:nth-child(8) { order: 120; } /* PAW3222 */
+.tool-nav > .nav-item:nth-child(4) { order: 55; } /* Lighting */
+.tool-nav > .nav-item:nth-child(5) { order: 50; } /* Custom Settings */
+.tool-nav > .nav-item:nth-child(6) { order: 30; } /* Trackball */
+.tool-nav > .nav-item:nth-child(7) { order: 90; } /* Battery History */
+.tool-nav > .nav-item:nth-child(8) { order: 100; } /* BLE Management placeholder */
+.tool-nav > .nav-item:nth-child(9) { order: 110; margin-top: 14px; padding-top: 14px; border-top: 1px solid #263244; } /* PMW3610 */
+.tool-nav > .nav-item:nth-child(10) { order: 120; } /* PAW3222 */
 
 .key-tester-overlay {
   position: fixed;

@@ -9,11 +9,14 @@
   text-align: center;
 }
 
-/* The old placeholder is the sixth built-in nav item. BLE Management now uses
-   the live portal item above, so hide only that placeholder. */
-.tool-nav > .nav-item:nth-child(6) { display: none; }
-.tool-nav > .nav-item:nth-child(7) { order: 110; margin-top: 14px; padding-top: 14px; border-top: 1px solid #263244; }
-.tool-nav > .nav-item:nth-child(8) { order: 120; }
+/* The old placeholder is the eighth built-in nav item in App.tsx (after
+   Runtime Combo, Keymap, Keymap Backup, Lighting, Custom Settings,
+   Trackball, Battery History). BLE Management now uses the live portal
+   item above, so hide only that placeholder. This index must track
+   App.tsx: when it pointed at nth-child(6) it hid Trackball instead. */
+.tool-nav > .nav-item:nth-child(8) { display: none; }
+.tool-nav > .nav-item:nth-child(9) { order: 110; margin-top: 14px; padding-top: 14px; border-top: 1px solid #263244; }
+.tool-nav > .nav-item:nth-child(10) { order: 120; }
 
 .ble-management-overlay {
   position: fixed;
