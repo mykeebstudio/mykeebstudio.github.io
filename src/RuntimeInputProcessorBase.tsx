@@ -144,9 +144,7 @@ export default function RuntimeInputProcessor({
           next.sort((a, b) => a.id - b.id);
           return next;
         });
-        if (PROCESSOR_META[processor.name]) {
-          setSelectedId((current) => current ?? processor.id);
-        }
+        setSelectedId((current) => current ?? processor.id);
         onDebug('Runtime input processor notification', processor);
       } catch (cause) {
         onDebug('Runtime input notification decode failed', cause instanceof Error ? cause.message : String(cause));
@@ -669,6 +667,24 @@ export default function RuntimeInputProcessor({
                 );
               })
             ))}
+            {processors.filter((item) => !PROCESSOR_META[item.name]).map((processor) => {
+              const currentSpeed = processor.scaleMultiplier / Math.max(1, processor.scaleDivisor);
+              return (
+                <button
+                  className={`trackball-mode-card ${selectedId === processor.id ? 'selected' : ''}`}
+                  key={processor.id}
+                  onClick={() => setSelectedId(processor.id)}
+                >
+                  <span className="trackball-card-topline">
+                    <span className="trackball-side">{isJapanese ? 'トラックボール' : 'Trackball'}</span>
+                    <span className={`trackball-mode-badge ${processor.xyToScrollEnabled ? 'scroll' : 'cursor'}`}>{modeLabel(processor.xyToScrollEnabled)}</span>
+                  </span>
+                  <strong>{processor.name}</strong>
+                  <span className="trackball-card-speed">{currentSpeed.toFixed(2)}×</span>
+                  <small>{processor.name}</small>
+                </button>
+              );
+            })}
           </section>
 
           <section className="panel trackball-editor">
