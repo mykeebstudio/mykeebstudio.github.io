@@ -37,8 +37,11 @@ type Props = {
   onDebug: (message: string, detail?: unknown) => void;
   /** False once the half has rebooted into its bootloader (expected mid-update). */
   connected?: boolean;
-  /** Lets the shell keep this panel mounted across that disconnect. */
-  onPlanActiveChange?: (active: boolean) => void;
+  /** Lets the shell keep this panel mounted across that disconnect.
+   *  `closed` distinguishes the user dismissing the panel from the plan
+   *  merely finishing (done), after which the shell should drop the
+   *  "FW updating" state but keep the completion message visible. */
+  onPlanActiveChange?: (active: boolean, closed?: boolean) => void;
 };
 
 const LIST_QUIET_MS = 600;
@@ -249,6 +252,17 @@ export default function FwUpdater(props: Props) {
   const updater = updaterRef.current;
   const step = updater?.step;
 
+  // Writing finished: tell the shell the update is no longer active so the
+  // header leaves the "FW 更新中…" state and Connect USB becomes usable
+  // again, without waiting for the user to press 閉じる. The panel itself
+  // stays mounted (shell latches it) so this completion message remains.
+  const onPlanActiveChangeRef = useRef(props.onPlanActiveChange);
+  onPlanActiveChangeRef.current = props.onPlanActiveChange;
+  const planDone = step?.at === 'done';
+  useEffect(() => {
+    if (planDone) onPlanActiveChangeRef.current?.(false);
+  }, [planDone]);
+
   return (
     <div className="panel">
       <h3>ファームウェア更新</h3>
@@ -307,7 +321,7 @@ export default function FwUpdater(props: Props) {
               <button onClick={() => void updater.peripheralPlugged()}>つないだ</button>
             </>
           )}
-          {step.at === 'done' && <p>完了しました。</p>}
+          {step.at === 'done' && <p>完了しました。右上の Connect USB から再接続してください。</p>}
           {updater.error && (
             <>
               <p className="error">{updater.error}</p>
@@ -318,7 +332,7 @@ export default function FwUpdater(props: Props) {
             onClick={() => {
               updaterRef.current = null;
               setPlan(null);
-              props.onPlanActiveChange?.(false);
+              props.onPlanActiveChange?.(false, true);
               // After a bootloader reboot there is no Studio connection to
               // reload from; the user reconnects with Connect USB.
               if (props.connected !== false) void load();

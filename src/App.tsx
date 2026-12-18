@@ -85,6 +85,11 @@ export default function App() {
   // live connection + subsystem indices so the panel props stay stable.
   const [fwUpdateActive, setFwUpdateActive] = useState(false);
   const fwUpdateActiveRef = useRef(false);
+  // Latched once a plan starts so the panel (and its completion message)
+  // survives both the bootloader disconnect and the plan finishing;
+  // cleared only when the user closes the panel. fwUpdateActive alone
+  // drives the header "FW 更新中…" state, so it can drop at done.
+  const [fwPanelLatched, setFwPanelLatched] = useState(false);
   const [fwPanelProps, setFwPanelProps] = useState<{
     connection: RpcConnection;
     customSettingsSubsystemIndex: number;
@@ -133,7 +138,7 @@ export default function App() {
       });
     }
   }, [connection, customSettings, webFwUpdater, nickeyBoot]);
-  const fwPanelVisible = activeTool === 'fw-update' && !!fwPanelProps && (connected || fwUpdateActive);
+  const fwPanelVisible = activeTool === 'fw-update' && !!fwPanelProps && (connected || fwUpdateActive || fwPanelLatched);
   const maxCombos = comboSettings?.maxCombo || 16;
   const nextFreeComboIndex = useMemo(() => {
     const used = new Set(combos.map((combo) => combo.index));
@@ -623,9 +628,12 @@ export default function App() {
               nickeyBootSubsystemIndex={fwPanelProps.nickeyBootSubsystemIndex}
               onDebug={debug}
               connected={connected}
-              onPlanActiveChange={(active) => {
+              onPlanActiveChange={(active, closed) => {
                 fwUpdateActiveRef.current = active;
                 setFwUpdateActive(active);
+                if (active) setFwPanelLatched(true);
+                if (closed) setFwPanelLatched(false);
+                if (!active && !closed) setMessage('FW 更新が完了しました。Connect USB から再接続してください。');
               }}
             />
           ) : !connected ? (
