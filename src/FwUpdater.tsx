@@ -168,6 +168,12 @@ export default function FwUpdater(props: Props) {
         if (!half) throw new Error(`${file.name}: 左右を判別できません（モジュール入りの FW が必要です）`);
         files[half.side] = { tag: half.version, side: half.side, name: file.name, image };
       }
+      // One half only is fine, but the connected (central) half must be in
+      // the selection: the update always starts by rebooting it.
+      if (centralSide && !files[centralSide])
+        throw new Error(
+          `${sideName(centralSide)}用の FW ファイルも選んでください（書き込みは接続中の手から始まります）`,
+        );
       startPlan(files);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -205,7 +211,7 @@ export default function FwUpdater(props: Props) {
               </button>
               {!folder && <span> 公開先が未設定のため「最新にする」は使えません。</span>}
               <label>
-                FW ファイル（.uf2、左右まとめて可）
+                FW ファイル（.uf2、左右まとめて可・片手だけでも可）
                 <input type="file" accept=".uf2" multiple onChange={(e) => void pickFiles(e.target.files)} />
               </label>
               <button onClick={() => void load()}>再読み込み</button>

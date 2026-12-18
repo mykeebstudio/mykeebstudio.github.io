@@ -73,7 +73,12 @@ export class Updater {
     this.plan = plan;
     this.changed = changed;
     this.firmware = { ...plan.files };
-    this.peripheral = otherSide(plan.central);
+    const other = otherSide(plan.central);
+    // Hand-picked files may cover one half only (e.g. reflashing just the
+    // connected half with a test build): then the other half is not part of
+    // this update at all, instead of demanding its file too. Downloads
+    // (no files) always fetch both halves.
+    this.peripheral = plan.files && other && !plan.files[other] ? null : other;
   }
 
   private set(step: Step) {
@@ -231,7 +236,12 @@ export class Updater {
         (this.peripheral && !this.firmware[this.peripheral]);
       if (missing) {
         this.set({ at: "prepare" });
-        if (!plan.folder) throw Error(t("書き込む FW がありません"));
+        if (!plan.folder)
+          throw Error(
+            plan.files && !this.firmware[plan.central]
+              ? t`${sideName(plan.central)}用の FW ファイルも選んでください（書き込みは接続中の手から始まります）`
+              : t("書き込む FW がありません")
+          );
         const manifest = await fetchManifest(plan.folder, plan.product);
         // Each half's build for its part: the connected half talks to the computer, the other to it.
         this.firmware = {
