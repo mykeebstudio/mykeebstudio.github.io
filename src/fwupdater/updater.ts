@@ -182,10 +182,12 @@ export class Updater {
       await this.write(side, null);
     } else {
       // Never a port that was there before the request: that is another half or board already in its bootloader.
-      if (picked && portMatches(picked, KEYBOARD_FILTERS))
+      if (picked && portMatches(picked, KEYBOARD_FILTERS)) {
+        const info = picked.getInfo();
         throw Error(
-          t`選んだのは通常起動中の${sideName(side)}です。書き込みモードに入れていないようなので、もう一度試してください`
+          t`選んだのは通常起動中の${sideName(side)}です（VID=${info.usbVendorId?.toString(16)} PID=${info.usbProductId?.toString(16)}）。書き込みモードに入れていないようなので、もう一度試してください。一覧の他の項目や、UF2 ドライブが出ていないかも確認してください`
         );
+      }
       if (picked && this.before.includes(picked))
         throw Error(
           t`選んだのは、書き込みモードにする前からつながっていた機器です。${sideName(side)}を選んでください`

@@ -241,7 +241,7 @@ export default function FwUpdater(props: Props) {
           {step.at === 'reboot' && <p>{sideName(step.side)}を書き込みモードに切り替えています…</p>}
           {step.at === 'pick' && (
             <>
-              <p>一覧から新しく出た項目を選んでください。</p>
+              <p>一覧から新しく出た項目を選んでください（項目名を控えておくと切り分けに使えます）。UF2 ドライブが出ている場合は、選んだ .uf2 をそのドライブへコピーしても書き込めます。</p>
               <button onClick={() => void updater.pick()}>選ぶ</button>
             </>
           )}

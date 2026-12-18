@@ -389,10 +389,23 @@ export async function newPort(
   before: SerialPort[]
 ): Promise<SerialPort | null> {
   const until = Date.now() + waitMs;
+  let logged = "";
   for (;;) {
     const fresh = (await navigator.serial.getPorts()).filter(
       (p) => !before.includes(p)
     );
+    // Diagnostics: which granted ports appeared after the reboot request
+    // (a bootloader CDC that was never granted does not show up here).
+    const seen = fresh
+      .map((p) => {
+        const i = p.getInfo();
+        return `${i.usbVendorId?.toString(16)}:${i.usbProductId?.toString(16)}`;
+      })
+      .join(",");
+    if (seen !== logged) {
+      logged = seen;
+      console.info(`fw updater fresh ports: ${seen || "(none)"}`);
+    }
     const known = fresh.filter((p) =>
       portMatches(p, filters ?? BOOTLOADER_FILTERS)
     );
