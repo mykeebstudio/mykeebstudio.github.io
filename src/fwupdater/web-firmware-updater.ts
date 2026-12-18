@@ -380,19 +380,29 @@ export const portMatches = (port: SerialPort, filters: SerialPortFilter[]) => {
  * The port that appears after a half was asked to reboot into its bootloader: one this site may use (allowed before)
  * that was not there in `before`. Several new ones (another board's bootloader came up too) give null, so the person
  * picks; a port that was there before (another half or board already in its bootloader) is never taken.
+ * With `filters` null (the bootloader search), a known bootloader ID wins; otherwise a single new port that is not
+ * the keyboard's own is taken, since some bootloaders (e.g. XELBO's) use IDs outside BOOTLOADER_FILTERS.
  */
 export async function newPort(
-  filters: SerialPortFilter[],
+  filters: SerialPortFilter[] | null,
   waitMs: number,
   before: SerialPort[]
 ): Promise<SerialPort | null> {
   const until = Date.now() + waitMs;
   for (;;) {
     const fresh = (await navigator.serial.getPorts()).filter(
-      (p) => portMatches(p, filters) && !before.includes(p)
+      (p) => !before.includes(p)
     );
-    if (fresh.length === 1) return fresh[0];
-    if (fresh.length > 1 || Date.now() >= until) return null;
+    const known = fresh.filter((p) =>
+      portMatches(p, filters ?? BOOTLOADER_FILTERS)
+    );
+    if (known.length === 1) return known[0];
+    if (filters === null && known.length === 0) {
+      const rest = fresh.filter((p) => !portMatches(p, KEYBOARD_FILTERS));
+      if (rest.length === 1) return rest[0];
+      if (rest.length > 1) return null;
+    }
+    if (known.length > 1 || Date.now() >= until) return null;
     await new Promise((r) => setTimeout(r, 300));
   }
 }

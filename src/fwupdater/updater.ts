@@ -7,7 +7,6 @@
 import { openDfuLine, serialDfu, type DfuProgress } from "./serial-dfu";
 import {
   askWindow,
-  BOOTLOADER_FILTERS,
   checkImage,
   downloadHalf,
   fetchManifest,
@@ -183,12 +182,16 @@ export class Updater {
       await this.write(side, null);
     } else {
       // Never a port that was there before the request: that is another half or board already in its bootloader.
+      if (picked && portMatches(picked, KEYBOARD_FILTERS))
+        throw Error(
+          t`選んだのは通常起動中の${sideName(side)}です。書き込みモードに入れていないようなので、もう一度試してください`
+        );
       if (picked && this.before.includes(picked))
         throw Error(
           t`選んだのは、書き込みモードにする前からつながっていた機器です。${sideName(side)}を選んでください`
         );
       const port =
-        picked ?? (await newPort(BOOTLOADER_FILTERS, 8000, this.before));
+        picked ?? (await newPort(null, 8000, this.before));
       if (!port) {
         this.set({ at: "pick", side, why: "bootloader" });
         return;
@@ -353,9 +356,15 @@ export class Updater {
         await this.bootloaderPort(s.side);
         return;
       }
-      const port = await navigator.serial.requestPort({
-        filters: s.why === "bootloader" ? BOOTLOADER_FILTERS : KEYBOARD_FILTERS,
-      });
+      // No filter for the bootloader: some (e.g. XELBO's) use USB IDs outside
+      // BOOTLOADER_FILTERS, and the chooser then shows nothing at all.
+      const port = await navigator.serial.requestPort(
+        s.why === "bootloader" ? {} : { filters: KEYBOARD_FILTERS }
+      );
+      const info = port.getInfo();
+      console.info(
+        `fw updater picked port VID=${info.usbVendorId?.toString(16)} PID=${info.usbProductId?.toString(16)}`
+      );
       if (s.why === "bootloader") await this.bootloaderPort(s.side, port);
       else await this.peripheralPlugged(port);
     });
