@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { call_rpc, type RpcConnection } from '@zmkfirmware/zmk-studio-ts-client';
+import { subscribeNotifications } from './notificationHub';
+import {
+  decodeCustomSettingsNotification,
+  decodeCustomSettingsResponse,
+  type CustomSettingRecord,
+} from './customSettingsSafeProtocol';
+import {
+  encodeListSettingsAllRequest,
+  encodeWriteSettingSplitRequest,
+} from './customSettingsSplitProtocol';
+import {
+  imageHalf,
+  imageOf,
+  readKeyboard,
+  requestBootloader,
+  sideName,
+  sourceFolder,
+  type FwSettings,
+  type KeyboardFw,
+  type ReadyFirmware,
+  type Side,
+} from './fwupdater/web-firmware-updater';
+import { Updater, type UpdatePlan } from './fwupdater/updater';
+
+// Firmware update panel for zmk-feature-web-firmware-updater.
+// The update engine is src/fwupdater/ (copied from that module's web/src/core, MIT).
+// This file only adapts its FwSettings interface to MyKeebStudio's custom-settings
+// client and renders the Updater steps.
+
+type Props = {
+  connection: RpcConnection;
+  customSettingsSubsystemIndex: number;
+  moduleSubsystemIndex: number;
+  onDebug: (message: string, detail?: unknown) => void;
+};
+
+const LIST_QUIET_MS = 600;
+const LIST_MAX_WAIT_MS = 8000;
+
+function makeSettings(props: Props): FwSettings {
+  const { connection, customSettingsSubsystemIndex, moduleSubsystemIndex, onDebug } = props;
+  async function call(payload: Uint8Array, label: string) {
+    onDebug(`RPC -> fw updater ${label}`, { bytes: payload.length });
+    const response = await call_rpc(connection, {
+      custom: { call: { subsystemIndex: customSettingsSubsystemIndex, payload } },
+    });
+    const responsePayload = response.custom?.call?.payload;
+    if (!responsePayload) throw new Error(`FW updater ${label} returned no payload.`);
+    const status = decodeCustomSettingsResponse(responsePayload);
+    onDebug(`RPC <- fw updater ${label}`, status);
+    return status;
+  }
+  return {
+    async list(key) {
+      const found: { key: string; source: number; text: string }[] = [];
+      let finish: () => void = () => {};
+      const done = new Promise<void>((resolve) => (finish = resolve));
+      let quiet: ReturnType<typeof setTimeout> | undefined;
+      let max: ReturnType<typeof setTimeout> | undefined;
+      let responded = false;
+      const restart = () => {
+        if (!responded) return;
+        clearTimeout(quiet);
+        quiet = setTimeout(finish, LIST_QUIET_MS);
+      };
+      const off = subscribeNotifications(connection, (notification) => {
+        const custom = notification.custom?.customNotification;
+        if (!custom || custom.subsystemIndex !== customSettingsSubsystemIndex) return;
+        try {
+          const decoded = decodeCustomSettingsNotification(custom.payload);
+          const item = decoded?.setting;
+          if (!item || item.customSubsystemIndex !== moduleSubsystemIndex) return;
+          if (key !== undefined && item.key !== key) return;
+          found.push({
+            key: item.key,
+            source: item.source,
+            text: item.value?.type === 'string' ? item.value.value : '',
+          });
+          restart();
+        } catch {
+          // Other tools' notifications share this channel; ignore undecodable ones.
+        }
+      });
+      try {
+        await call(encodeListSettingsAllRequest(false), 'list_settings(all)');
+        responded = true;
+        max = setTimeout(finish, LIST_MAX_WAIT_MS);
+        restart();
+        await done;
+      } finally {
+        off();
+        clearTimeout(quiet);
+        clearTimeout(max);
+      }
+      return found;
+    },
+    async write(key, source, value) {
+      // Mode 0 (memory/staged): the bootloader request must never stay in flash.
+      const record = {
+        customSubsystemIndex: moduleSubsystemIndex,
+        key,
+        source,
+        value: null,
+      } as unknown as CustomSettingRecord;
+      await call(
+        encodeWriteSettingSplitRequest(record, { type: 'int32', value }),
+        `write_setting(${key}, source=${source})`,
+      );
+    },
+  };
+}
+
+export default function FwUpdater(props: Props) {
+  const settings = useMemo(() => makeSettings(props), [
+    props.connection,
+    props.customSettingsSubsystemIndex,
+    props.moduleSubsystemIndex,
+  ]);
+  const [keyboard, setKeyboard] = useState<KeyboardFw | null>(null);
+  const [error, setError] = useState('');
+  const [wipe, setWipe] = useState(false);
+  const [plan, setPlan] = useState<UpdatePlan | null>(null);
+  const [, setTick] = useState(0);
+  const updaterRef = useRef<Updater | null>(null);
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      setKeyboard(await readKeyboard(settings));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const centralSide: Side | null = keyboard?.central?.side ?? null;
+  const folder = keyboard ? sourceFolder(keyboard.source) : null;
+
+  function startPlan(files?: Partial<Record<Side, ReadyFirmware>>) {
+    if (!centralSide || !keyboard) return;
+    const next: UpdatePlan = {
+      central: centralSide,
+      folder: files ? null : folder,
+      files,
+      wipe,
+      product: keyboard.product || undefined,
+      rebootCentral: (wipeSettings) => requestBootloader(settings, 0, wipeSettings),
+    };
+    const updater = new Updater(next, () => setTick((n) => n + 1));
+    updaterRef.current = updater;
+    setPlan(next);
+    void updater.start();
+  }
+
+  async function pickFiles(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    setError('');
+    try {
+      const files: Partial<Record<Side, ReadyFirmware>> = {};
+      for (const file of Array.from(fileList)) {
+        const image = imageOf(new Uint8Array(await file.arrayBuffer()));
+        const half = imageHalf(image);
+        if (!half) throw new Error(`${file.name}: 左右を判別できません（モジュール入りの FW が必要です）`);
+        files[half.side] = { tag: half.version, side: half.side, name: file.name, image };
+      }
+      startPlan(files);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
+  const updater = updaterRef.current;
+  const step = updater?.step;
+
+  return (
+    <div className="panel">
+      <h3>ファームウェア更新</h3>
+      <p>ブラウザから FW を書き換えます（Chrome / Edge、USB 接続）。設定は残ります。</p>
+      {error && <p className="error">{error}</p>}
+      {!keyboard && !error && <p>キーボードの情報を読んでいます…</p>}
+      {keyboard && (
+        <>
+          <ul>
+            {keyboard.halves.map((half) => (
+              <li key={`${half.side}-${half.source}`}>
+                {sideName(half.side)}: {half.version}
+                {half.source === 0 ? '（接続中）' : ''}
+              </li>
+            ))}
+          </ul>
+          {keyboard.halves.length === 0 && <p>左右の情報を取得できませんでした。</p>}
+          <label>
+            <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
+            設定をすべて消して入れ直す
+          </label>
+          {!plan && (
+            <div>
+              <button disabled={!folder || !centralSide} onClick={() => startPlan()}>
+                最新にする
+              </button>
+              {!folder && <span> 公開先が未設定のため「最新にする」は使えません。</span>}
+              <label>
+                FW ファイル（.uf2、左右まとめて可）
+                <input type="file" accept=".uf2" multiple onChange={(e) => void pickFiles(e.target.files)} />
+              </label>
+              <button onClick={() => void load()}>再読み込み</button>
+            </div>
+          )}
+        </>
+      )}
+      {plan && updater && step && (
+        <div>
+          {step.at === 'prepare' && <p>準備しています…</p>}
+          {step.at === 'reboot' && <p>{sideName(step.side)}を書き込みモードに切り替えています…</p>}
+          {step.at === 'pick' && (
+            <>
+              <p>一覧から新しく出た項目を選んでください。</p>
+              <button onClick={() => void updater.pick()}>選ぶ</button>
+            </>
+          )}
+          {step.at === 'write' && (
+            <p>
+              {sideName(step.side)}に書き込んでいます…
+              {step.progress ? ` ${Math.round((step.progress.sent / Math.max(1, step.progress.total)) * 100)}%` : ''}
+            </p>
+          )}
+          {step.at === 'plug' && (
+            <>
+              <p>ケーブルを外して、{sideName(step.side)}を USB でつないでください。</p>
+              <button onClick={() => void updater.peripheralPlugged()}>つないだ</button>
+            </>
+          )}
+          {step.at === 'done' && <p>完了しました。</p>}
+          {updater.error && (
+            <>
+              <p className="error">{updater.error}</p>
+              <button onClick={() => void updater.retry()}>もう一度</button>
+            </>
+          )}
+          <button
+            onClick={() => {
+              updaterRef.current = null;
+              setPlan(null);
+              void load();
+            }}
+          >
+            閉じる
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -67,3 +67,5 @@
   .key-tester-overlay { padding: 10px; }
   .key-tester-window { padding: 12px; }
 }
+
+.tool-nav > .nav-item:nth-child(11) { order: 35; } /* FW Update */

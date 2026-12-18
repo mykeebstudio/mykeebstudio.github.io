@@ -16,6 +16,7 @@ import CustomSettings from './CustomSettings';
 import RuntimeInputProcessor from './RuntimeInputProcessor';
 import Lighting from './Lighting';
 import ZmkBatteryHistory from './ZmkBatteryHistory';
+import FwUpdater from './FwUpdater';
 import {
   decodeGetComboResponse,
   decodeGlobalSettingsResponse,
@@ -42,9 +43,10 @@ const CUSTOM_SETTINGS_SUBSYSTEM_ID = 'cormoran_custom_settings';
 const RUNTIME_INPUT_SUBSYSTEM_ID = 'cormoran_rip';
 const CORNE_LIGHTING_SUBSYSTEM_ID = 'corne_lighting';
 const BATTERY_HISTORY_SUBSYSTEM_ID = 'zmk__battery_history';
+const WEB_FW_UPDATER_SUBSYSTEM_ID = 'simplelab__web_fw_updater';
 
 type CustomSubsystem = { index: number; identifier: string };
-type ActiveTool = 'runtime-combo' | 'layer-viewer' | 'keymap-backup' | 'custom-settings' | 'trackball' | 'lighting' | 'battery-history';
+type ActiveTool = 'runtime-combo' | 'layer-viewer' | 'keymap-backup' | 'custom-settings' | 'trackball' | 'lighting' | 'battery-history' | 'fw-update';
 
 const sourceLabel = (source: number) => {
   if (source === 1) return 'Default';
@@ -97,6 +99,10 @@ export default function App() {
   );
   const batteryHistory = useMemo(
     () => subsystems.find((subsystem) => subsystem.identifier === BATTERY_HISTORY_SUBSYSTEM_ID),
+    [subsystems],
+  );
+  const webFwUpdater = useMemo(
+    () => subsystems.find((subsystem) => subsystem.identifier === WEB_FW_UPDATER_SUBSYSTEM_ID),
     [subsystems],
   );
   const maxCombos = comboSettings?.maxCombo || 16;
@@ -500,7 +506,9 @@ export default function App() {
             ? 'Trackball'
             : activeTool === 'battery-history'
               ? 'Battery History'
-              : 'Runtime Combo';
+              : activeTool === 'fw-update'
+                ? 'Firmware Update'
+                : 'Runtime Combo';
   const description = activeTool === 'layer-viewer'
     ? 'View and edit the live firmware keymap, with PNG and PDF export.'
     : activeTool === 'keymap-backup'
@@ -513,7 +521,9 @@ export default function App() {
             ? 'Tune cursor and scroll speed profiles live through the runtime input processor.'
             : activeTool === 'battery-history'
               ? 'Read battery history persisted by the keyboard firmware.'
-              : 'Create and tune Runtime Combos with a guided editor.';
+              : activeTool === 'fw-update'
+                ? 'Update the firmware from the browser over USB.'
+                : 'Create and tune Runtime Combos with a guided editor.';
 
   return (
     <div className="app-shell">
@@ -550,6 +560,7 @@ export default function App() {
               <button className="nav-item" disabled>BLE Management</button>
               <button className="nav-item" disabled>PMW3610</button>
               <button className="nav-item" disabled>PAW3222</button>
+              <button className={`nav-item ${activeTool === 'fw-update' ? 'active' : ''}`} onClick={() => setActiveTool('fw-update')} disabled={!webFwUpdater || !customSettings}>FW Update</button>
             </nav>
             <div className="section-title tool-title">RMK / Rynk</div>
             <nav className="nav-list tool-nav" aria-label="RMK tools">
@@ -630,6 +641,17 @@ export default function App() {
               />
             ) : (
               <div className="panel empty"><div><h3>Custom Settings unavailable</h3><p>This firmware does not advertise cormoran_custom_settings.</p></div></div>
+            )
+          ) : activeTool === 'fw-update' && connection ? (
+            webFwUpdater && customSettings ? (
+              <FwUpdater
+                connection={connection}
+                customSettingsSubsystemIndex={customSettings.index}
+                moduleSubsystemIndex={webFwUpdater.index}
+                onDebug={debug}
+              />
+            ) : (
+              <div className="panel empty"><div><h3>Firmware Update unavailable</h3><p>This firmware does not advertise simplelab__web_fw_updater.</p></div></div>
             )
           ) : activeTool === 'trackball' && connection ? (
             runtimeInput ? (
