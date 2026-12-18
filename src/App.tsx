@@ -78,6 +78,19 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(() => localStorage.getItem('my-zmk-studio-menu-open') !== 'false');
   const rpcAbortRef = useRef<AbortController | null>(null);
   const unlockPollBusyRef = useRef(false);
+  // FW Update: the half disconnects when it reboots into its bootloader.
+  // Keep the panel (and its running Updater) mounted across that expected
+  // disconnect instead of dropping to the "not connected" screen, which
+  // used to cancel the port pick / DFU flow. The snapshot holds the last
+  // live connection + subsystem indices so the panel props stay stable.
+  const [fwUpdateActive, setFwUpdateActive] = useState(false);
+  const fwUpdateActiveRef = useRef(false);
+  const [fwPanelProps, setFwPanelProps] = useState<{
+    connection: RpcConnection;
+    customSettingsSubsystemIndex: number;
+    moduleSubsystemIndex: number;
+    nickeyBootSubsystemIndex: number | null;
+  } | null>(null);
 
   const behaviorOptions = useBehaviorOptions(studioLocked ? null : connection);
   const serialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
@@ -110,6 +123,17 @@ export default function App() {
     () => subsystems.find((subsystem) => subsystem.identifier === NICKEY_BOOT_SUBSYSTEM_ID),
     [subsystems],
   );
+  useEffect(() => {
+    if (connection && customSettings && webFwUpdater) {
+      setFwPanelProps({
+        connection,
+        customSettingsSubsystemIndex: customSettings.index,
+        moduleSubsystemIndex: webFwUpdater.index,
+        nickeyBootSubsystemIndex: nickeyBoot?.index ?? null,
+      });
+    }
+  }, [connection, customSettings, webFwUpdater, nickeyBoot]);
+  const fwPanelVisible = activeTool === 'fw-update' && !!fwPanelProps && (connected || fwUpdateActive);
   const maxCombos = comboSettings?.maxCombo || 16;
   const nextFreeComboIndex = useMemo(() => {
     const used = new Set(combos.map((combo) => combo.index));
@@ -362,7 +386,9 @@ export default function App() {
         setSelectedIndex(null);
         setDraft(null);
         setBusy(false);
-        setMessage('Keyboard disconnected.');
+        setMessage(fwUpdateActiveRef.current
+          ? '書き込みモードに遷移中です。FW Update の手順を続けてください。'
+          : 'Keyboard disconnected.');
       });
 
       const lockState = await readStudioLockState(nextConnection);
@@ -540,8 +566,8 @@ export default function App() {
             <h1>MyKeebStudio <small className="version-badge">v0.8</small></h1>
           </div>
         </div>
-        <button className={connected ? 'button secondary' : 'button'} onClick={connected ? disconnectUsb : connectUsb} disabled={busy || (!connected && !serialSupported)}>
-          {busy ? 'Working…' : connected ? 'Disconnect' : 'Connect USB'}
+        <button className={connected ? 'button secondary' : 'button'} onClick={connected ? disconnectUsb : connectUsb} disabled={busy || (!connected && !serialSupported) || (!connected && fwUpdateActive)}>
+          {busy ? 'Working…' : connected ? 'Disconnect' : fwUpdateActive ? 'FW 更新中…' : 'Connect USB'}
         </button>
       </header>
 
@@ -550,8 +576,8 @@ export default function App() {
           <aside className="sidebar">
             <div className="section-title">Device</div>
             <div className="device-card">
-              <span className={connected ? 'status online' : 'status'} />
-              <div><strong>{connected ? (deviceName || 'ZMK device connected') : 'Not connected'}</strong><small>{message}</small></div>
+              <span className={connected || fwUpdateActive ? 'status online' : 'status'} />
+              <div><strong>{connected ? (deviceName || 'ZMK device connected') : fwUpdateActive ? '書き込みモード遷移中' : 'Not connected'}</strong><small>{message}</small></div>
             </div>
             <div className="section-title tool-title">Tools</div>
             <nav className="nav-list tool-nav">
@@ -565,7 +591,7 @@ export default function App() {
               <button className="nav-item" disabled>BLE Management</button>
               <button className="nav-item" disabled>PMW3610</button>
               <button className="nav-item" disabled>PAW3222</button>
-              <button className={`nav-item ${activeTool === 'fw-update' ? 'active' : ''}`} onClick={() => setActiveTool('fw-update')} disabled={!webFwUpdater || !customSettings}>FW Update</button>
+              <button className={`nav-item ${activeTool === 'fw-update' ? 'active' : ''}`} onClick={() => setActiveTool('fw-update')} disabled={(!webFwUpdater || !customSettings) && !fwUpdateActive}>FW Update</button>
             </nav>
             <div className="section-title tool-title">RMK / Rynk</div>
             <nav className="nav-list tool-nav" aria-label="RMK tools">
@@ -578,7 +604,7 @@ export default function App() {
 
         <section className="content">
           <div className="content-header">
-            <div><div className="eyebrow">Read / inspect / edit</div><h2>{connected ? title : 'Connect your keyboard'}</h2><p>{description}</p></div>
+            <div><div className="eyebrow">Read / inspect / edit</div><h2>{connected || fwPanelVisible ? title : 'Connect your keyboard'}</h2><p>{description}</p></div>
             {connected && activeTool === 'runtime-combo' && runtimeCombo && (
               <div className="content-header-actions">
                 <button className="button secondary" onClick={refreshCombos} disabled={busy}>Refresh</button>
@@ -589,7 +615,20 @@ export default function App() {
             )}
           </div>
 
-          {!connected ? (
+          {fwPanelVisible && fwPanelProps ? (
+            <FwUpdater
+              connection={fwPanelProps.connection}
+              customSettingsSubsystemIndex={fwPanelProps.customSettingsSubsystemIndex}
+              moduleSubsystemIndex={fwPanelProps.moduleSubsystemIndex}
+              nickeyBootSubsystemIndex={fwPanelProps.nickeyBootSubsystemIndex}
+              onDebug={debug}
+              connected={connected}
+              onPlanActiveChange={(active) => {
+                fwUpdateActiveRef.current = active;
+                setFwUpdateActive(active);
+              }}
+            />
+          ) : !connected ? (
             <div className="panel empty"><div><h3>USB connection</h3><p>Connect a ZMK Studio enabled keyboard with Chrome or Edge.</p></div></div>
           ) : studioLocked ? (
             <div className="panel empty">
@@ -647,18 +686,8 @@ export default function App() {
             ) : (
               <div className="panel empty"><div><h3>Custom Settings unavailable</h3><p>This firmware does not advertise cormoran_custom_settings.</p></div></div>
             )
-          ) : activeTool === 'fw-update' && connection ? (
-            webFwUpdater && customSettings ? (
-              <FwUpdater
-                connection={connection}
-                customSettingsSubsystemIndex={customSettings.index}
-                moduleSubsystemIndex={webFwUpdater.index}
-                nickeyBootSubsystemIndex={nickeyBoot?.index ?? null}
-                onDebug={debug}
-              />
-            ) : (
-              <div className="panel empty"><div><h3>Firmware Update unavailable</h3><p>This firmware does not advertise simplelab__web_fw_updater.</p></div></div>
-            )
+          ) : activeTool === 'fw-update' ? (
+            <div className="panel empty"><div><h3>Firmware Update unavailable</h3><p>This firmware does not advertise simplelab__web_fw_updater.</p></div></div>
           ) : activeTool === 'trackball' && connection ? (
             runtimeInput ? (
               <RuntimeInputProcessor

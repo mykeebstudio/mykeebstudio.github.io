@@ -35,6 +35,10 @@ type Props = {
   moduleSubsystemIndex: number;
   nickeyBootSubsystemIndex: number | null;
   onDebug: (message: string, detail?: unknown) => void;
+  /** False once the half has rebooted into its bootloader (expected mid-update). */
+  connected?: boolean;
+  /** Lets the shell keep this panel mounted across that disconnect. */
+  onPlanActiveChange?: (active: boolean) => void;
 };
 
 const LIST_QUIET_MS = 600;
@@ -169,6 +173,7 @@ export default function FwUpdater(props: Props) {
     props.connection,
     props.customSettingsSubsystemIndex,
     props.moduleSubsystemIndex,
+    props.nickeyBootSubsystemIndex,
   ]);
   const [keyboard, setKeyboard] = useState<KeyboardFw | null>(null);
   const [error, setError] = useState('');
@@ -206,6 +211,9 @@ export default function FwUpdater(props: Props) {
     const updater = new Updater(next, () => setTick((n) => n + 1));
     updaterRef.current = updater;
     setPlan(next);
+    // The half disconnects when it reboots into its bootloader; the shell
+    // must keep this panel (and the running Updater) alive across that.
+    props.onPlanActiveChange?.(true);
     void updater.start();
   }
 
@@ -277,7 +285,7 @@ export default function FwUpdater(props: Props) {
           {step.at === 'reboot' && <p>{sideName(step.side)}を書き込みモードに切り替えています…</p>}
           {step.at === 'pick' && (
             <>
-              <p>一覧から新しく出た項目を選んでください（項目名を控えておくと切り分けに使えます）。UF2 ドライブが出ている場合は、選んだ .uf2 をそのドライブへコピーしても書き込めます。</p>
+              <p>一覧から新しく出た項目を選んでください（XELBO では「XELBO - nRF Serial」と出ます。通常起動時の名前の項目は選ばないでください）。UF2 ドライブが出ている場合は、選んだ .uf2 をそのドライブへコピーしても書き込めます。</p>
               <button onClick={() => void updater.pick()}>選ぶ</button>
             </>
           )}
@@ -304,7 +312,10 @@ export default function FwUpdater(props: Props) {
             onClick={() => {
               updaterRef.current = null;
               setPlan(null);
-              void load();
+              props.onPlanActiveChange?.(false);
+              // After a bootloader reboot there is no Studio connection to
+              // reload from; the user reconnects with Connect USB.
+              if (props.connected !== false) void load();
             }}
           >
             閉じる
