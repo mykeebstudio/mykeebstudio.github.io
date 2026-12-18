@@ -11,17 +11,34 @@
  */
 import { t } from "./text";
 
-/** UF2 family of nRF52840 application images. */
+/**
+ * UF2 families of nRF52 application images (Adafruit_nRF52_Bootloader README: 0xADA52840 is
+ * nRF52840, 0x621E937A is nRF52833; the XELBO build's UF2 carries the latter).
+ */
 const UF2_FAMILY_NRF52840 = 0xada52840;
+const UF2_FAMILY_NRF52833 = 0x621e937a;
 
-/** SoftDevice firmware ID (sd-req) for each application start. 6.1.1: Nordic DevZone; 7.3.0: Adafruit's README. */
+/**
+ * SoftDevice firmware ID (sd-req) for each application start. 6.1.1: Nordic DevZone; 7.3.0:
+ * Adafruit's README. 0x1000 is an application with no SoftDevice (XELBO / nRF52833, Zephyr BLE):
+ * sd-req 0xFFFE accepts any SoftDevice, i.e. makes no SoftDevice demand.
+ */
 export const SOFTDEVICE_FWID: Readonly<Record<number, number>> = {
+  0x1000: 0xfffe,
   0x26000: 0x00b6,
   0x27000: 0x0123,
 };
 export const SOFTDEVICE_NAME: Readonly<Record<number, string>> = {
+  0x1000: "none",
   0x26000: "S140 6.1.1",
   0x27000: "S140 7.3.0",
+};
+
+/** The UF2 family an application start belongs to, so a wrong-chip image is refused. */
+export const APP_START_FAMILY: Readonly<Record<number, number>> = {
+  0x1000: UF2_FAMILY_NRF52833,
+  0x26000: UF2_FAMILY_NRF52840,
+  0x27000: UF2_FAMILY_NRF52840,
 };
 
 export interface FirmwareImage {
@@ -29,9 +46,11 @@ export interface FirmwareImage {
   start: number;
   /** Contiguous bytes from `start`; gaps are 0xFF (erased flash). */
   data: Uint8Array;
+  /** UF2 family ID of the image (which chip it is built for). */
+  family: number;
 }
 
-/** A UF2 for the nRF52840 application area → one contiguous image. */
+/** A UF2 for an nRF52840 / nRF52833 application area → one contiguous image. */
 export function uf2ToImage(uf2: Uint8Array): FirmwareImage {
   if (!uf2.length || uf2.length % 512)
     throw Error(
@@ -39,6 +58,7 @@ export function uf2ToImage(uf2: Uint8Array): FirmwareImage {
     );
   const view = new DataView(uf2.buffer, uf2.byteOffset, uf2.byteLength);
   const blocks: { addr: number; bytes: Uint8Array }[] = [];
+  let imageFamily: number | undefined;
   for (let off = 0; off < uf2.length; off += 512) {
     const u32 = (i: number) => view.getUint32(off + i, true);
     if (
@@ -52,8 +72,13 @@ export function uf2ToImage(uf2: Uint8Array): FirmwareImage {
       size = u32(16),
       family = u32(28);
     if (flags & 1) continue; // not for the main flash
-    if (!(flags & 0x2000) || family !== UF2_FAMILY_NRF52840)
-      throw Error(t("nRF52840 用の UF2 ではありません"));
+    if (
+      !(flags & 0x2000) ||
+      (family !== UF2_FAMILY_NRF52840 && family !== UF2_FAMILY_NRF52833) ||
+      (imageFamily !== undefined && family !== imageFamily)
+    )
+      throw Error(t("nRF52840 / nRF52833 用の UF2 ではありません"));
+    imageFamily = family;
     if (!size || size > 476) throw Error(t("UF2 のブロックが壊れています"));
     blocks.push({ addr, bytes: uf2.subarray(off + 32, off + 32 + size) });
   }
@@ -63,7 +88,7 @@ export function uf2ToImage(uf2: Uint8Array): FirmwareImage {
   if (end - start > 1024 * 1024) throw Error(t("UF2 の範囲が広すぎます"));
   const data = new Uint8Array(end - start).fill(0xff);
   for (const b of blocks) data.set(b.bytes, b.addr - start);
-  return { start, data };
+  return { start, data, family: imageFamily! };
 }
 
 /** CRC-16/CCITT-FALSE as Nordic's bootloader computes it (crc16.py): poly 0x1021, init 0xFFFF. */

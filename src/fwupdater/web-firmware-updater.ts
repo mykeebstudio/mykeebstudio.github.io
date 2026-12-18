@@ -10,7 +10,7 @@
  * How the settings are read and written is the app's (FwSettings): over its Studio connection.
  */
 import {
-  SOFTDEVICE_FWID,
+  APP_START_FAMILY,
   uf2ToImage,
   type FirmwareImage,
 } from "./serial-dfu";
@@ -243,10 +243,13 @@ async function sha256(bytes: Uint8Array): Promise<string> {
     .join("");
 }
 
-/** A .uf2 → image, refused unless it is for the application area of a SoftDevice we know. */
+/**
+ * A .uf2 → image, refused unless its start is an application area we know and its UF2 family is
+ * the chip that area belongs to (nRF52840 with a SoftDevice, or nRF52833 without one).
+ */
 export function imageOf(uf2: Uint8Array): FirmwareImage {
   const image = uf2ToImage(uf2);
-  if (SOFTDEVICE_FWID[image.start] === undefined)
+  if (APP_START_FAMILY[image.start] !== image.family)
     throw Error(
       t`この FW の開始アドレス（0x${image.start.toString(16)}）は、このキーボードの書き込み用のものではありません`
     );

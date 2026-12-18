@@ -204,7 +204,11 @@ export class Updater {
       if (plan.demo) {
         this.set({ at: "prepare" });
         await pause(800);
-        const image = { start: 0x26000, data: new Uint8Array() };
+        const image = {
+          start: 0x26000,
+          data: new Uint8Array(),
+          family: 0xada52840,
+        };
         const fw = (side: Side): ReadyFirmware => ({
           tag: plan.demo!.tag,
           side,
