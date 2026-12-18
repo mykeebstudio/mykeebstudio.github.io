@@ -109,8 +109,10 @@ function makeSettings(props: Props): FwSettings {
       // and no bootloader port on this hardware. The status reply also
       // reports how often the setting's changed event fired, which
       // separates a broken write path from a bootloader that ignores
-      // the magic. Wipe (value 2) still goes through the setting.
-      if (key === 'bootloader_request' && source === 0 && value === 1 && nickeyBootSubsystemIndex !== null) {
+      // the magic. Wipe (value 2) maps to nickey_boot op 4 (erase the
+      // storage partition, then the same bootmode reboot); leaving it
+      // on the setting write meant the bootloader never started.
+      if (key === 'bootloader_request' && source === 0 && (value === 1 || value === 2) && nickeyBootSubsystemIndex !== null) {
         const bootCall = async (op: number) => {
           onDebug(`RPC -> nickey_boot op=${op}`);
           const response = await call_rpc(connection, {
@@ -126,11 +128,15 @@ function makeSettings(props: Props): FwSettings {
             uptimeS: payload[4] | (payload[5] << 8) | (payload[6] << 16) | (payload[7] << 24),
           };
           onDebug(`RPC <- nickey_boot op=${op}`, status);
+          // Firmware without the requested op clamps it to status (0);
+          // treat that as failure so we fall back instead of waiting
+          // for a reboot that will never happen.
+          if (status.op !== op) throw new Error(`nickey_boot op ${op} not supported (replied ${status.op}).`);
           return status;
         };
         try {
           await bootCall(0);
-          await bootCall(1);
+          await bootCall(value === 2 ? 4 : 1);
           onDebug('nickey_boot: bootmode reboot requested, response received');
           return;
         } catch (cause) {
