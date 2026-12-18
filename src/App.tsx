@@ -44,6 +44,7 @@ const RUNTIME_INPUT_SUBSYSTEM_ID = 'cormoran_rip';
 const CORNE_LIGHTING_SUBSYSTEM_ID = 'corne_lighting';
 const BATTERY_HISTORY_SUBSYSTEM_ID = 'zmk__battery_history';
 const WEB_FW_UPDATER_SUBSYSTEM_ID = 'simplelab__web_fw_updater';
+const NICKEY_BOOT_SUBSYSTEM_ID = 'nickey_boot';
 
 type CustomSubsystem = { index: number; identifier: string };
 type ActiveTool = 'runtime-combo' | 'layer-viewer' | 'keymap-backup' | 'custom-settings' | 'trackball' | 'lighting' | 'battery-history' | 'fw-update';
@@ -103,6 +104,10 @@ export default function App() {
   );
   const webFwUpdater = useMemo(
     () => subsystems.find((subsystem) => subsystem.identifier === WEB_FW_UPDATER_SUBSYSTEM_ID),
+    [subsystems],
+  );
+  const nickeyBoot = useMemo(
+    () => subsystems.find((subsystem) => subsystem.identifier === NICKEY_BOOT_SUBSYSTEM_ID),
     [subsystems],
   );
   const maxCombos = comboSettings?.maxCombo || 16;
@@ -648,6 +653,7 @@ export default function App() {
                 connection={connection}
                 customSettingsSubsystemIndex={customSettings.index}
                 moduleSubsystemIndex={webFwUpdater.index}
+                nickeyBootSubsystemIndex={nickeyBoot?.index ?? null}
                 onDebug={debug}
               />
             ) : (

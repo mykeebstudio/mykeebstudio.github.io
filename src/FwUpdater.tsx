@@ -33,6 +33,7 @@ type Props = {
   connection: RpcConnection;
   customSettingsSubsystemIndex: number;
   moduleSubsystemIndex: number;
+  nickeyBootSubsystemIndex: number | null;
   onDebug: (message: string, detail?: unknown) => void;
 };
 
@@ -40,7 +41,7 @@ const LIST_QUIET_MS = 600;
 const LIST_MAX_WAIT_MS = 8000;
 
 function makeSettings(props: Props): FwSettings {
-  const { connection, customSettingsSubsystemIndex, moduleSubsystemIndex, onDebug } = props;
+  const { connection, customSettingsSubsystemIndex, moduleSubsystemIndex, nickeyBootSubsystemIndex, onDebug } = props;
   async function call(payload: Uint8Array, label: string) {
     onDebug(`RPC -> fw updater ${label}`, { bytes: payload.length });
     const response = await call_rpc(connection, {
@@ -97,6 +98,41 @@ function makeSettings(props: Props): FwSettings {
       return found;
     },
     async write(key, source, value) {
+      // Nickey44/XELBO diagnostic path: when the firmware advertises the
+      // nickey_boot subsystem, reboot through it directly (bootmode
+      // retention, the &bootloader path) instead of the updater's
+      // bootloader_request setting write, which produced no response
+      // and no bootloader port on this hardware. The status reply also
+      // reports how often the setting's changed event fired, which
+      // separates a broken write path from a bootloader that ignores
+      // the magic. Wipe (value 2) still goes through the setting.
+      if (key === 'bootloader_request' && source === 0 && value === 1 && nickeyBootSubsystemIndex !== null) {
+        const bootCall = async (op: number) => {
+          onDebug(`RPC -> nickey_boot op=${op}`);
+          const response = await call_rpc(connection, {
+            custom: { call: { subsystemIndex: nickeyBootSubsystemIndex, payload: new Uint8Array([op]) } },
+          });
+          const payload = response.custom?.call?.payload;
+          if (!payload || payload.length < 8) throw new Error('nickey_boot returned no status payload.');
+          const status = {
+            op: payload[0],
+            diagReqCount: payload[1],
+            diagLastKind: payload[2] === 255 ? -1 : payload[2],
+            diagLastValue: payload[3] === 255 ? -1 : payload[3],
+            uptimeS: payload[4] | (payload[5] << 8) | (payload[6] << 16) | (payload[7] << 24),
+          };
+          onDebug(`RPC <- nickey_boot op=${op}`, status);
+          return status;
+        };
+        try {
+          await bootCall(0);
+          await bootCall(1);
+          onDebug('nickey_boot: bootmode reboot requested, response received');
+          return;
+        } catch (cause) {
+          onDebug('nickey_boot path failed, falling back to bootloader_request write', String(cause));
+        }
+      }
       // Mode 0 (memory/staged): the bootloader request must never stay in flash.
       const record = {
         customSubsystemIndex: moduleSubsystemIndex,
