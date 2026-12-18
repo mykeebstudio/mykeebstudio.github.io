@@ -104,10 +104,26 @@ function makeSettings(props: Props): FwSettings {
         source,
         value: null,
       } as unknown as CustomSettingRecord;
-      await call(
+      const pending = call(
         encodeWriteSettingSplitRequest(record, { type: 'int32', value }),
         `write_setting(${key}, source=${source})`,
       );
+      if (key !== 'bootloader_request') {
+        await pending;
+        return;
+      }
+      // The half reboots into its bootloader ~300 ms after this write, so the
+      // RPC response may never arrive and this transport does not reject the
+      // pending call on disconnect. Do not wait forever: after a grace period
+      // treat it as sent and let the updater look for the bootloader port
+      // (it errors out there if the half never actually rebooted).
+      pending.catch(() => {});
+      const answered = await Promise.race([
+        pending.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000)),
+      ]);
+      if (!answered) onDebug('bootloader_request: no RPC response within 4s, assuming reboot');
+      else await pending;
     },
   };
 }
