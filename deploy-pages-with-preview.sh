@@ -150,7 +150,7 @@ fi
 for dir in "$PROD_DIR" "$PREVIEW_DIR"; do
   rm -rf "$dir/public/rynk-wasm"
   mkdir -p "$dir/public/rynk-wasm"
-  cp -a "$RYNK_PUBLIC/." "$dir/public/rynk-wasm/"
+  cp -r "$RYNK_PUBLIC/." "$dir/public/rynk-wasm/"
 done
 
 install_deps() {
@@ -204,9 +204,9 @@ else
 fi
 
 find "$PUBLISH_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-cp -a "$PROD_DIR/dist/." "$PUBLISH_DIR/"
+cp -r "$PROD_DIR/dist/." "$PUBLISH_DIR/"
 mkdir -p "$PUBLISH_DIR/$PREVIEW_PATH"
-cp -a "$PREVIEW_DIR/dist/." "$PUBLISH_DIR/$PREVIEW_PATH/"
+cp -r "$PREVIEW_DIR/dist/." "$PUBLISH_DIR/$PREVIEW_PATH/"
 touch "$PUBLISH_DIR/.nojekyll"
 
 # The generated rynk-wasm package ships a .gitignore containing "*", which
