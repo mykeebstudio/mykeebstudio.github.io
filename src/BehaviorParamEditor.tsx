@@ -54,6 +54,24 @@ const HID_KEY_ROWS: HidChoice[][] = [
     { label: 'RGUI', page: 0x07, usage: 231 },
     { label: 'RCtrl', page: 0x07, usage: 228 },
   ],
+  [
+    { label: 'PrtSc', page: 0x07, usage: 70 },
+    { label: 'ScrLk', page: 0x07, usage: 71 },
+    { label: 'Pause', page: 0x07, usage: 72 },
+    { label: 'Insert', page: 0x07, usage: 73 },
+    { label: 'Home', page: 0x07, usage: 74 },
+    { label: 'PgUp', page: 0x07, usage: 75 },
+  ],
+  [
+    { label: 'Delete', page: 0x07, usage: 76 },
+    { label: 'End', page: 0x07, usage: 77 },
+    { label: 'PgDn', page: 0x07, usage: 78 },
+    { label: 'Left', page: 0x07, usage: 80 },
+    { label: 'Down', page: 0x07, usage: 81 },
+    { label: 'Up', page: 0x07, usage: 82 },
+    { label: 'Right', page: 0x07, usage: 79 },
+    { label: 'Menu', page: 0x07, usage: 101 },
+  ],
 ];
 
 const MEDIA_CHOICES: HidChoice[] = [
